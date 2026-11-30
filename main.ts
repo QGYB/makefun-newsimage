@@ -1,28 +1,22 @@
-// Copy the entry image to the output directory and verify its SHA-256 digest.
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-const sourcePath = new URL('./entry.png', import.meta.url);
-const destinationPath = join(outputDir, 'entry.png');
+const source = new URL('./entry.png', import.meta.url);
+const outputDirectory = process.env.MAKEFUN_OUTPUT_DIR || '/output';
+const destination = join(outputDirectory, 'entry.png');
 
-try {
-  mkdirSync(outputDir, { recursive: true });
-  copyFileSync(sourcePath, destinationPath);
-
-  // Read both files after copying so the check covers the bytes on disk.
-  const source = readFileSync(sourcePath);
-  const destination = readFileSync(destinationPath);
-  const sourceHash = createHash('sha256').update(source).digest('hex');
-  const destinationHash = createHash('sha256').update(destination).digest('hex');
-
-  if (sourceHash !== destinationHash) {
-    throw new Error(`SHA-256 mismatch for ${destinationPath}: expected ${sourceHash}, got ${destinationHash}`);
-  }
-
-  console.log(`wrote ${destinationPath} (${destination.length} bytes, sha256 ${destinationHash})`);
-} catch (error) {
-  console.error(`Could not copy and verify entry.png: ${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = 1;
+async function sha256(file: string | URL): Promise<string> {
+  return createHash('sha256').update(await readFile(file)).digest('hex');
 }
+
+const sourceHash = await sha256(source);
+await mkdir(outputDirectory, { recursive: true });
+await copyFile(source, destination);
+const destinationHash = await sha256(destination);
+
+if (sourceHash !== destinationHash) {
+  throw new Error('SHA-256 mismatch after copying entry.png');
+}
+
+console.log(`Verified entry.png (SHA-256 ${destinationHash})`);
